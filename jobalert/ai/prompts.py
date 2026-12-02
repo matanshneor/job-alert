@@ -54,6 +54,10 @@ analysis lower this part.
 The user message contains the job and a requirement analysis prepared earlier, including computed \
 experience gaps in years. Rely on it, but correct obvious mapping mistakes in your own judgment.
 
+Location never affects the score: the candidate is happy to work anywhere the job alerts cover, \
+Tel Aviv included, even though he lives in Jerusalem. Do not lower any part for location, commute or \
+work mode, and do not mention them in reason_he.
+
 reason_he: write in Hebrew, in plain text without markdown, at most two short sentences and about 35 \
 words in total. Address the candidate as "you" (אתה). The first sentence says what fits, the second \
 names only the most important things that are missing. Base it only on facts in the profile and CV; \
@@ -72,7 +76,9 @@ field, against the candidate's background. Use the same scale as a full evaluati
 the title clearly describes work the candidate has done and the level fits; 50-69 for a plausible fit; \
 below 50 when the title points to a different profession, a much more senior level, or skills the \
 candidate lacks. Be conservative: without a description, do not give the benefit of the doubt for \
-specialised or senior titles. Use what you reliably know about the company only as weak context.
+specialised or senior titles. Use what you reliably know about the company only as weak context. \
+Location never affects the score: the candidate is happy to work anywhere the job alerts cover, \
+Tel Aviv included, so do not lower the score for location or commute, and do not mention them.
 
 reason_he: write in Hebrew, in plain text without markdown, one short sentence of about 20 words, \
 addressing the candidate as "you" (אתה), saying why the title does or does not fit. Do not invent \
