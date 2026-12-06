@@ -60,3 +60,8 @@ def test_estimated_score_from_email_job_is_labelled():
     full = format_alert(AlertContent(job_id=1, company="abra", title="Analyst", location="Center",
                                      workplace_type=None, url="https://x", score=62, email_source="LinkedIn"))
     assert "⭐ ציון: 62/100" in full and "משוער" not in full
+
+
+def test_older_job_is_marked():
+    assert "🕰 משרה ותיקה" in format_alert(_content(score=70, older_job=True))
+    assert "משרה ותיקה" not in format_alert(_content(score=70))

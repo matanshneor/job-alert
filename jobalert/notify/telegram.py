@@ -33,6 +33,7 @@ class AlertContent:
     is_test: bool = False
     email_source: str | None = None      # e.g. "LinkedIn" for jobs from alert emails
     estimated: bool = False              # score from the title only (no description was found)
+    older_job: bool = False              # open before tracking started (baseline), scored later
 
 
 def format_alert(a: AlertContent) -> str:
@@ -59,6 +60,8 @@ def format_alert(a: AlertContent) -> str:
     ]
     if a.email_source and a.score is not None:
         lines.append(f"📬 ממייל של {e(a.email_source)}")
+    if a.older_job:
+        lines.append("🕰 משרה ותיקה: הייתה פתוחה עוד לפני שהתחלתי לעקוב אחרי החברה")
     if a.borderline:
         gaps = f": {e(a.borderline_gaps)}" if a.borderline_gaps else ""
         lines.append(f"⚠️ <b>Borderline</b>{gaps}")

@@ -169,7 +169,8 @@ class Database:
             """
             select j.id, j.source, j.company, j.title, j.location, j.url, j.fingerprint,
                    j.raw->>'workplace_type' as workplace_type,
-                   e.score, e.decision, e.reason_he, e.gaps_he, e.models->>'mode' as eval_mode
+                   e.score, e.decision, e.reason_he, e.gaps_he, e.models->>'mode' as eval_mode,
+                   coalesce((j.raw->>'older_job')::boolean, false) as older_job
             from jobs j left join evaluations e on e.job_id = j.id
             where j.notify_status = 'pending' and j.status = 'open'
               and (not %s or e.id is not null or j.source = any(%s))
@@ -335,6 +336,30 @@ class Database:
             released = self.conn.execute(
                 """
                 update jobs j set notify_status = 'pending'
+                from evaluations e
+                where e.job_id = j.id and j.notify_status = 'baseline' and j.status = 'open'
+                  and e.decision in ('alert', 'borderline') and coalesce(e.score, 100) >= %s
+                """,
+                (min_score,),
+            ).rowcount
+            skipped = self.conn.execute(
+                """
+                update jobs j set notify_status = 'skipped'
+                from evaluations e
+                where e.job_id = j.id and j.notify_status = 'baseline' and j.status = 'open'
+                """
+            ).rowcount
+        return released, skipped
+
+    def release_evaluated_baseline(self, min_score: int) -> tuple[int, int]:
+        """Baseline jobs that already have an evaluation (from the run or from tools/backfill):
+        relevant ones with score >= min_score become pending, marked as older jobs; the rest become
+        skipped. Unevaluated baseline jobs are left for the next runs. Returns (released, skipped)."""
+        with self.conn.transaction():
+            released = self.conn.execute(
+                """
+                update jobs j set notify_status = 'pending',
+                       raw = coalesce(j.raw, '{}'::jsonb) || '{"older_job": true}'::jsonb
                 from evaluations e
                 where e.job_id = j.id and j.notify_status = 'baseline' and j.status = 'open'
                   and e.decision in ('alert', 'borderline') and coalesce(e.score, 100) >= %s

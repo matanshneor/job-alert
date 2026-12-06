@@ -24,6 +24,8 @@ Check Gmail access: `uv run python -m jobalert.tools.gmail_check`.
   supported ATS is one config entry.
 - `config/settings.yaml`: location filter (Israel + remote open to Israel), politeness delays, closing rules.
 - A source seen for the first time is **baselined**: its existing jobs are stored without alerts.
+  They are then scored a few per run (`ai.baseline_per_run`, with what is left of the AI budget after new jobs);
+  relevant ones with score >= `min_score_to_alert` are sent like new jobs, marked "משרה ותיקה", the rest are skipped.
 - Each job has a stable `job_key` (`ats:company:external_id`) and a cross-source `fingerprint`.
   A job is never alerted twice (`alerts.job_id` is unique), and the same job from a second source is skipped.
 - A job missing from 2 successful runs in a row is marked closed, and its Telegram alert is deleted

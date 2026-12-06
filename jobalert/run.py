@@ -238,10 +238,16 @@ def evaluate_pending(
     """
     ai = settings.ai
     stats = {"evaluated": 0, "rejected": 0, "below_min_score": 0, "duplicates": 0, "waiting": 0,
-             "email_from_page": 0, "email_from_board": 0, "email_title_only": 0}
+             "email_from_page": 0, "email_from_board": 0, "email_title_only": 0, "baseline_evaluated": 0}
     skip_sources = unscored_sources(settings)
     rows = db.jobs_to_evaluate("pending", ai["max_evaluations_per_run"], skip_sources)
-    if not rows:
+    # Older jobs (baseline) get what is left of the AI budget. Email baseline jobs have no
+    # description and are old emails, so they are never scored.
+    email_list = list(settings.email_sources)
+    baseline_budget = min(int(ai.get("baseline_per_run", 0) or 0), ai["max_evaluations_per_run"] - len(rows))
+    baseline_rows = db.jobs_to_evaluate("baseline", baseline_budget, email_list) if baseline_budget > 0 else []
+    if not rows and not baseline_rows:
+        release_baseline(db, ai, stats, email_list)
         return stats
     email_sources = set(settings.email_sources)
     finder = None
@@ -286,6 +292,17 @@ def evaluate_pending(
             log.info("AI: %s / %s -> %s %s%s", row["company"], row["title"], ev.decision,
                      ev.score if ev.score is not None else ev.reject_reason or "",
                      " (title only)" if ev.models.get("mode") == TITLE_ONLY_MODE else "")
+        for row in baseline_rows:
+            if db.is_cross_source_duplicate(row["fingerprint"], row["source"]):
+                db.set_notify_status(row["id"], "skipped")
+                stats["duplicates"] += 1
+                continue
+            ev = evaluate_job(llm, profile, row, ai)
+            db.save_evaluation(row["id"], ev, None)   # released below, together with older backfill results
+            stats["evaluated"] += 1
+            stats["baseline_evaluated"] += 1
+            log.info("AI (older job): %s / %s -> %s %s", row["company"], row["title"], ev.decision,
+                     ev.score if ev.score is not None else ev.reject_reason or "")
     except TransientAIError as exc:
         # Temporary API trouble: the remaining jobs stay pending and are retried next run.
         log.warning("AI temporarily unavailable: %s", exc)
@@ -301,7 +318,20 @@ def evaluate_pending(
     else:
         db.record_source_success("ai:evaluate", stats["evaluated"], {})
     stats["waiting"] = db.count_to_evaluate("pending", skip_sources)
+    release_baseline(db, ai, stats, email_list)
     return stats
+
+
+def release_baseline(db: Database, ai: dict[str, Any], stats: dict[str, Any], email_list: list[str]) -> None:
+    """Evaluated older jobs become pending (sent with the next summary) or skipped."""
+    if not int(ai.get("baseline_per_run", 0) or 0):
+        return
+    released, skipped = db.release_evaluated_baseline(ai.get("min_score_to_alert", 0))
+    stats["baseline_released"], stats["baseline_skipped"] = released, skipped
+    stats["baseline_left"] = db.count_to_evaluate("baseline", email_list)
+    if released or skipped:
+        log.info("Older jobs: %d sent to alerts, %d skipped, %d left to score",
+                 released, skipped, stats["baseline_left"])
 
 
 def send_pending_alerts(
@@ -327,6 +357,7 @@ def send_pending_alerts(
             score=row.get("score"), borderline=borderline, borderline_gaps=row.get("gaps_he"),
             reason_he=row.get("reason_he"), email_source=email_sources.get(row["source"]),
             estimated=row.get("eval_mode") == TITLE_ONLY_MODE,
+            older_job=bool(row.get("older_job")),
         )
         try:
             message_id, text = tg.send_alert(content, silent=digest)
