@@ -199,6 +199,21 @@ companies:
     params:
       board: jfrog             # https://boards-api.greenhouse.io/v1/boards/jfrog/jobs
 
+  # Lightricks posts on two Greenhouse boards: LTX (company roles) and Facetune.
+  - slug: lightricks
+    name: Lightricks
+    aliases: [lightricks, ltx, ltx studio]
+    ats: greenhouse
+    params:
+      board: ltx               # https://boards-api.greenhouse.io/v1/boards/ltx/jobs
+
+  - slug: lightricks-facetune
+    name: Lightricks (Facetune)
+    aliases: [facetune]
+    ats: greenhouse
+    params:
+      board: facetune          # https://boards-api.greenhouse.io/v1/boards/facetune/jobs
+
   - slug: sentinelone
     name: SentinelOne
     aliases: [sentinelone, sentinel one, sentinel labs]
@@ -276,6 +291,6 @@ companies:
 #   Elbit        - own site, blocks automated requests (403).
 #   Bank Hapoalim, Bank Leumi - own sites, block automated requests.
 #   CyberArk     - acquired by Palo Alto Networks; its jobs come in through the 'paloalto' entry above.
-#   Not found on a supported ATS yet: Hibob, Elementor, eToro, Lightricks, Rapyd, Tipalti, Nayax, Lusha.
+#   Not found on a supported ATS yet: Hibob, Elementor, eToro, Rapyd, Tipalti, Nayax, Lusha.
 #   On a supported ATS but no Center-area jobs (Nov 2026): Lemonade, Snyk (ashby), Pagaya, Fireblocks (greenhouse).
 # Google, Microsoft, Apple: covered by email alerts (phase 3), not scraped.
