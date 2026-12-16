@@ -131,6 +131,7 @@ def test_first_run_is_baseline_then_new_jobs_are_pending(monkeypatch, settings):
 
 
 def test_job_closes_after_two_missed_runs_and_alert_is_deleted(monkeypatch, settings):
+    monkeypatch.setitem(settings.alerts, "on_close", "delete")
     db, tg = setup(monkeypatch)
     run_once(db, tg, settings, ["1", "2"])
     db.alerts["fake:acme:2"] = 555
@@ -138,10 +139,11 @@ def test_job_closes_after_two_missed_runs_and_alert_is_deleted(monkeypatch, sett
     assert db.jobs["fake:acme:2"]["status"] == "open"          # one miss is not enough
     run_once(db, tg, settings, ["1"])
     assert db.jobs["fake:acme:2"]["status"] == "closed"
-    assert tg.deleted == [555] and tg.closed == []              # on_close defaults to delete
+    assert tg.deleted == [555] and tg.closed == []
 
 
 def test_reopened_job_is_sent_again_if_its_alert_was_deleted(monkeypatch, settings):
+    monkeypatch.setitem(settings.alerts, "on_close", "delete")
     db, tg = setup(monkeypatch)
     run_once(db, tg, settings, ["1", "2"])
     db.jobs["fake:acme:2"]["notify"] = "sent"
@@ -265,3 +267,12 @@ def test_renamed_baseline_job_is_left_for_normal_scoring(monkeypatch, settings):
     FakeCollector.titles = {"1": "Something Else"}
     stats = run_once(db, tg, settings, ["1"])
     assert "updated" not in stats and db.jobs["fake:acme:1"]["notify"] == "baseline"
+
+
+def test_closed_job_alert_is_kept_and_marked_by_default(monkeypatch, settings):
+    db, tg = setup(monkeypatch)
+    run_once(db, tg, settings, ["1", "2"])
+    db.alerts["fake:acme:2"] = 555
+    run_once(db, tg, settings, ["1"])
+    run_once(db, tg, settings, ["1"])
+    assert tg.closed == [555] and tg.deleted == []

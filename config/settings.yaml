@@ -120,7 +120,7 @@ alerts:
   max_per_run: 40             # per summary; extra pending alerts wait for the next summary (nothing is lost)
   telegram_delay_seconds: 1.1 # Telegram allows about 1 message per second per chat
   tailor_button: false
-  on_close: delete            # when a job closes: delete its alert (Telegram allows only <48h old),
+  on_close: mark              # when a job closes: keep its alert and add "המשרה נסגרה"; "delete" removes it (only <48h old),
                               # "mark" = add "המשרה נסגרה", "none" = leave it
   # Telegram messages go out only as a summary at these times (Israel time), never on Shabbat.
   # Runs still check every 4 hours; new alerts and warnings wait for the next summary.
