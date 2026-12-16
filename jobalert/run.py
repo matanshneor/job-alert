@@ -22,7 +22,7 @@ from .ai.profile import load_db_profile
 from .collectors.registry import get_collector_class
 from .config import CompanyConfig, Settings, load_companies, load_settings, require_env
 from .db import Database
-from .dedup import build_alias_map, fingerprint
+from .dedup import build_alias_map, fingerprint, normalize_title
 from .enrich import BoardFinder
 from .gmail.collect import PARSERS, collect_emails
 from .gmail.imap import GmailReader
@@ -159,13 +159,25 @@ def collect_company(
             tg.send_message(f"⚠️ המקור <b>{html.escape(company.name)}</b> מחזיר 0 משרות כבר {failures} ריצות.")
         return {"fetched": len(jobs), "kept": 0, "warning": msg}
 
-    deferred = fetch_new_details(collector, kept, db.existing_keys(collector.ats, company.slug), key)
+    known = db.known_titles(collector.ats, company.slug)
+    renamed = {j.job_key: known[j.job_key] for j in kept
+               if j.job_key in known and normalize_title(j.title) != normalize_title(known[j.job_key]["title"])}
+    # A renamed posting is treated like a new one: its details are read again (the old ones are stale).
+    deferred = fetch_new_details(collector, kept, set(known) - set(renamed), key)
 
     # A source seen for the first time is baselined: its existing jobs are stored without alerts.
     first_time = state.get("last_success_at") is None
     rows = [(j, fingerprint(company.slug, j.title, j.location)) for j in kept
             if j.job_key not in deferred]
     new = db.upsert_jobs(rows, "baseline" if first_time else "pending")
+    updated = 0
+    for job, _ in rows:
+        prev = renamed.get(job.job_key)
+        # Only jobs already scored or sent; baseline/pending ones get scored with the new content anyway.
+        if prev and prev["notify_status"] in ("sent", "skipped"):
+            db.reopen_updated(prev["id"], prev["title"])
+            log.info("%s: renamed posting, scoring again: %s -> %s", key, prev["title"], job.title)
+            updated += 1
 
     closed = []
     if collector.complete_listing:
@@ -188,6 +200,8 @@ def collect_company(
              f", {len(deferred)} deferred to next run" if deferred else "")
     result = {"fetched": len(jobs), "kept": len(kept), "new": new, "closed": len(closed),
               "baseline": first_time}
+    if updated:
+        result["updated"] = updated
     if deferred:
         result["deferred"] = len(deferred)
     return result
@@ -358,6 +372,7 @@ def send_pending_alerts(
             reason_he=row.get("reason_he"), email_source=email_sources.get(row["source"]),
             estimated=row.get("eval_mode") == TITLE_ONLY_MODE,
             older_job=bool(row.get("older_job")),
+            updated_from=row.get("updated_from"),
         )
         try:
             message_id, text = tg.send_alert(content, silent=digest)

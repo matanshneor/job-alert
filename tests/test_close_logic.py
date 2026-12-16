@@ -16,6 +16,7 @@ class FakeCollector(Collector):
     error: Exception | None = None
     detail_errors: dict = {}      # external_id -> exception raised by fetch_details
     detail_calls: list = []
+    titles: dict = {}             # external_id -> title (default "Job <id>")
 
     def fetch_details(self, job):
         FakeCollector.detail_calls.append(job.external_id)
@@ -27,7 +28,7 @@ class FakeCollector(Collector):
     def list_jobs(self):
         if FakeCollector.error:
             raise FakeCollector.error
-        return [self.make_job(external_id=i, title=f"Job {i}", url=f"https://acme/{i}", location="Tel Aviv")
+        return [self.make_job(external_id=i, title=FakeCollector.titles.get(i, f"Job {i}"), url=f"https://acme/{i}", location="Tel Aviv")
                 for i in FakeCollector.listing]
 
 
@@ -53,13 +54,20 @@ class FakeDb:
     def existing_keys(self, source, slug):
         return set(self.jobs)
 
+    def known_titles(self, source, slug):
+        return {k: {"id": k, "title": j["title"], "notify_status": j["notify"]} for k, j in self.jobs.items()}
+
+    def reopen_updated(self, job_id, old_title):
+        self.alerts.pop(job_id, None)
+        self.jobs[job_id].update(notify="pending", updated_from=old_title)
+
     def upsert_jobs(self, rows, status):
         new = 0
         for job, fp in rows:
             if job.job_key in self.jobs:
-                self.jobs[job.job_key].update(missed=0, status="open")
+                self.jobs[job.job_key].update(missed=0, status="open", title=job.title)
             else:
-                self.jobs[job.job_key] = {"missed": 0, "status": "open", "notify": status}
+                self.jobs[job.job_key] = {"missed": 0, "status": "open", "notify": status, "title": job.title}
                 new += 1
         return new
 
@@ -103,6 +111,7 @@ def setup(monkeypatch):
     FakeCollector.error = None
     FakeCollector.detail_errors = {}
     FakeCollector.detail_calls = []
+    FakeCollector.titles = {}
     return FakeDb(), FakeTelegram()
 
 
@@ -141,7 +150,7 @@ def test_reopened_job_is_sent_again_if_its_alert_was_deleted(monkeypatch, settin
     run_once(db, tg, settings, ["1"])                            # closed, alert deleted
     assert tg.deleted == [555] and "fake:acme:2" not in db.alerts
     run_once(db, tg, settings, ["1", "2"])                       # reopened with the same id
-    assert db.jobs["fake:acme:2"] == {"missed": 0, "status": "open", "notify": "pending"}
+    assert db.jobs["fake:acme:2"] == {"missed": 0, "status": "open", "notify": "pending", "title": "Job 2"}
 
 
 def test_reopened_job_is_not_resent_if_its_old_alert_is_still_there(monkeypatch, settings):
@@ -221,3 +230,38 @@ def test_other_detail_error_keeps_the_job_without_description(monkeypatch, setti
     FakeCollector.detail_errors = {"2": http_error(404)}
     stats = run_once(db, tg, settings, ["1", "2", "3"])
     assert stats["new"] == 2 and "deferred" not in stats
+
+
+def test_renamed_posting_is_scored_and_sent_again(monkeypatch, settings):
+    db, tg = setup(monkeypatch)
+    run_once(db, tg, settings, ["1"])
+    run_once(db, tg, settings, ["1", "2"])
+    db.jobs["fake:acme:2"]["notify"] = "sent"
+    db.alerts["fake:acme:2"] = 555
+    FakeCollector.detail_calls = []
+    FakeCollector.titles = {"2": "Administrative Assistant"}      # same link, new role
+    stats = run_once(db, tg, settings, ["1", "2"])
+    assert stats["updated"] == 1 and stats["new"] == 0
+    job = db.jobs["fake:acme:2"]
+    assert job["notify"] == "pending" and job["updated_from"] == "Job 2"
+    assert job["title"] == "Administrative Assistant"
+    assert "fake:acme:2" not in db.alerts
+    assert FakeCollector.detail_calls == ["2"]                     # details read again
+
+
+def test_small_title_change_is_not_an_update(monkeypatch, settings):
+    db, tg = setup(monkeypatch)
+    run_once(db, tg, settings, ["1"])
+    run_once(db, tg, settings, ["1", "2"])
+    db.jobs["fake:acme:2"]["notify"] = "sent"
+    FakeCollector.titles = {"2": "Job 2 (M/F)"}                   # only a gender marker added
+    stats = run_once(db, tg, settings, ["1", "2"])
+    assert "updated" not in stats and db.jobs["fake:acme:2"]["notify"] == "sent"
+
+
+def test_renamed_baseline_job_is_left_for_normal_scoring(monkeypatch, settings):
+    db, tg = setup(monkeypatch)
+    run_once(db, tg, settings, ["1"])
+    FakeCollector.titles = {"1": "Something Else"}
+    stats = run_once(db, tg, settings, ["1"])
+    assert "updated" not in stats and db.jobs["fake:acme:1"]["notify"] == "baseline"

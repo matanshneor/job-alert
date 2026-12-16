@@ -71,6 +71,27 @@ class Database:
         ).fetchall()
         return {r["job_key"] for r in rows}
 
+    def known_titles(self, source: str, company_slug: str) -> dict[str, dict[str, Any]]:
+        """Known jobs of a source: job_key -> {id, title, notify_status}."""
+        rows = self.conn.execute(
+            "select id, job_key, title, notify_status from jobs where source = %s and company_slug = %s",
+            (source, company_slug),
+        ).fetchall()
+        return {r["job_key"]: {"id": r["id"], "title": r["title"], "notify_status": r["notify_status"]}
+                for r in rows}
+
+    def reopen_updated(self, job_id: int, old_title: str) -> None:
+        """The company renamed a posting under the same link (often a new role reusing an old
+        posting). Drop its evaluation and alert record so it is scored and sent again, marked
+        as updated."""
+        with self.conn.transaction():
+            self.conn.execute("delete from evaluations where job_id = %s", (job_id,))
+            self.conn.execute("delete from alerts where job_id = %s", (job_id,))
+            self.conn.execute(
+                "update jobs set notify_status = 'pending', raw = coalesce(raw, '{}'::jsonb) || %s where id = %s",
+                (Jsonb({"updated_from": old_title}), job_id),
+            )
+
     def upsert_jobs(self, jobs: list[tuple[Job, str]], notify_status_for_new: str) -> int:
         """Insert new jobs, refresh known ones. `jobs` is a list of (job, fingerprint).
 
@@ -107,7 +128,10 @@ class Database:
                   url          = excluded.url,
                   description  = coalesce(excluded.description, jobs.description),
                   posted_at    = coalesce(excluded.posted_at, jobs.posted_at),
-                  raw          = excluded.raw
+                  -- keep flags set by this tool (they are not in the collector's raw data)
+                  raw          = excluded.raw || jsonb_strip_nulls(jsonb_build_object(
+                                   'older_job', jobs.raw->'older_job',
+                                   'updated_from', jobs.raw->'updated_from'))
                 returning (xmax = 0) as inserted
                 """,
                 params,
@@ -170,7 +194,8 @@ class Database:
             select j.id, j.source, j.company, j.title, j.location, j.url, j.fingerprint,
                    j.raw->>'workplace_type' as workplace_type,
                    e.score, e.decision, e.reason_he, e.gaps_he, e.models->>'mode' as eval_mode,
-                   coalesce((j.raw->>'older_job')::boolean, false) as older_job
+                   coalesce((j.raw->>'older_job')::boolean, false) as older_job,
+                   j.raw->>'updated_from' as updated_from
             from jobs j left join evaluations e on e.job_id = j.id
             where j.notify_status = 'pending' and j.status = 'open'
               and (not %s or e.id is not null or j.source = any(%s))
@@ -233,6 +258,7 @@ class Database:
                 (message_id, text, alert_id),
             )
             self.set_notify_status(job_id, "sent")
+            self.conn.execute("update jobs set raw = raw - 'updated_from' where id = %s", (job_id,))
 
     def release_alert(self, alert_id: int) -> None:
         """Sending failed: drop the reservation so the next run retries."""

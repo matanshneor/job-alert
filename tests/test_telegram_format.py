@@ -65,3 +65,8 @@ def test_estimated_score_from_email_job_is_labelled():
 def test_older_job_is_marked():
     assert "🕰 משרה ותיקה" in format_alert(_content(score=70, older_job=True))
     assert "משרה ותיקה" not in format_alert(_content(score=70))
+
+
+def test_updated_job_is_marked():
+    text = format_alert(_content(score=70, updated_from="Budget & Operations Coordinator"))
+    assert "🔄 המשרה עודכנה" in text and "Budget &amp; Operations Coordinator" in text
