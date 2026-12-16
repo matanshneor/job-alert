@@ -54,6 +54,20 @@ analysis lower this part.
 The user message contains the job and a requirement analysis prepared earlier, including computed \
 experience gaps in years. Rely on it, but correct obvious mapping mistakes in your own judgment.
 
+Calibration: the score must match the real fit, neither generous nor harsh. The same rules are used \
+when the candidate's fit is scored by hand, so apply them exactly:
+- Give partial credit. The analysis marks each requirement met or not, but a requirement can be \
+partly met. Deduct the full weight only when the candidate has nothing toward it; deduct part of it \
+when he has something close. Example: "B.Sc. in Industrial Engineering or a related technical field" \
+with a business degree, an MBA in Big Data & Analytics and Python is partly met.
+- English: the candidate's English is professional working proficiency. That fully meets "good", \
+"high-level" or "professional" English, and mostly meets "fluent" English (deduct about 2 points \
+of must_have, not more).
+- Years: a requirement within one year of the candidate's matching experience is mostly met.
+- Count only what the profile and CV show. Do not add points for how attractive the company is.
+- Meaning of the final score: 80-100 strong fit, apply; 65-79 good fit, apply; 50-64 possible fit, \
+apply if the role interests him; 35-49 weak fit, only with a referral; below 35 not a fit.
+
 Location never affects the score: the candidate is happy to work anywhere the job alerts cover, \
 Tel Aviv included, even though he lives in Jerusalem. Do not lower any part for location, commute or \
 work mode, and do not mention them in reason_he.
