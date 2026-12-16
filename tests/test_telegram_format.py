@@ -70,3 +70,8 @@ def test_older_job_is_marked():
 def test_updated_job_is_marked():
     text = format_alert(_content(score=70, updated_from="Budget & Operations Coordinator"))
     assert "🔄 המשרה עודכנה" in text and "Budget &amp; Operations Coordinator" in text
+
+
+def test_weak_fit_is_marked_referral_only():
+    assert "🤝" in format_alert(_content(score=46))
+    assert "🤝" not in format_alert(_content(score=50))

@@ -37,6 +37,10 @@ class AlertContent:
     updated_from: str | None = None      # previous title, when the company renamed this posting
 
 
+# Score bands shared with the job-checker skill: 35-49 is a weak fit, worth applying only with a referral.
+REFERRAL_ONLY_BELOW = 50
+
+
 def format_alert(a: AlertContent) -> str:
     e = html.escape
     location = a.location or "לא צוין"
@@ -61,6 +65,8 @@ def format_alert(a: AlertContent) -> str:
     ]
     if a.email_source and a.score is not None:
         lines.append(f"📬 ממייל של {e(a.email_source)}")
+    if a.score is not None and a.score < REFERRAL_ONLY_BELOW:
+        lines.append("🤝 התאמה חלשה: שווה להגיש רק עם הפניה")
     if a.updated_from:
         lines.append(f"🔄 המשרה עודכנה: קודם נקראה „{e(a.updated_from)}“")
     if a.older_job:

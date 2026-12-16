@@ -148,7 +148,8 @@ ai:
   score_effort: medium
   max_evaluations_per_run: 40        # the rest wait for the next run
   max_description_chars: 60000       # safety cap; real postings are far shorter
-  min_score_to_alert: 50             # jobs that pass the gap rules but score below this are not sent (0 = send all)
+  min_score_to_alert: 45             # jobs that pass the gap rules but score below this are not sent (0 = send all)
+                                     # 45-49 are sent marked "only with a referral" (see REFERRAL_ONLY_BELOW)
   # Jobs that were already open when a company was first tracked ("baseline") are scored too, a few
   # per run, using what is left of max_evaluations_per_run after new jobs. Relevant ones with score >=
   # min_score_to_alert are sent like new jobs, marked as older. 0 = off. Email baseline jobs are skipped.
